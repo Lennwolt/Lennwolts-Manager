@@ -103,6 +103,9 @@ def main():
                     "Der Bot wird mit dem vorhandenen Stand neu gestartet.",
                     flush=True,
                 )
+                bot = start_bot()
+                next_check = time.monotonic() + CHECK_INTERVAL
+                continue
 
             # Auch Änderungen an launcher.py selbst übernehmen.
             print("Starte den aktualisierten Launcher neu ...", flush=True)
