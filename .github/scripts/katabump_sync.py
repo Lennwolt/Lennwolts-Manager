@@ -1,23 +1,28 @@
 #!/usr/bin/env python3
-"""Mirror tracked project files to one Pterodactyl/KataBump server."""
+"""Initial and incremental mirror of repository files to one Pterodactyl server.
+
+First run: uploads every deployable repository file.
+Later runs: uploads new/changed files, removes previously managed deleted files,
+then restarts only the selected server.
+"""
+import hashlib
 import json
 import os
 from pathlib import Path, PurePosixPath
-from urllib.parse import quote
 
 import requests
 
-PANEL = "https://control.katabump.com"
+PANEL = os.getenv("PTERODACTYL_PANEL_URL", "https://control.katabump.com").rstrip("/")
 TOKEN = os.environ["PTERODACTYL_API_TOKEN"]
 BASE = PANEL + "/api/client"
 MANIFEST = ".katabump-sync-manifest.json"
-EXCLUDED_DIRS = {".git", ".github", "__pycache__", ".venv", "venv"}
+
+# Repository metadata, CI files, local environments and runtime data must stay
+# off the bot host. All other tracked/untracked project files are mirrored.
+EXCLUDED_DIRS = {".git", ".github", "__pycache__", ".venv", "venv", ".pytest_cache"}
 EXCLUDED_NAMES = {".env", MANIFEST}
 EXCLUDED_SUFFIXES = {".sqlite3", ".db", ".pyc"}
-HEADERS = {
-    "Authorization": f"Bearer {TOKEN}",
-    "Accept": "application/json",
-}
+HEADERS = {"Authorization": f"Bearer {TOKEN}", "Accept": "application/json"}
 
 
 def api(method, path, **kwargs):
@@ -35,10 +40,10 @@ def get_server():
     result = api("GET", "")
     servers = result.get("data", [])
     if len(servers) != 1:
-        names = [item["attributes"].get("name", "?") for item in servers]
+        names = [item.get("attributes", {}).get("name", "?") for item in servers]
         raise RuntimeError(
-            "Der API-Key muss genau einen erreichbaren Server haben, damit sicher "
-            f"automatisch synchronisiert werden kann. Gefunden: {names}"
+            "Der API-Key muss genau Zugriff auf einen Server haben. "
+            f"Gefunden: {names}"
         )
     attrs = servers[0]["attributes"]
     return attrs["identifier"], attrs.get("name", "Discord Bot")
@@ -53,10 +58,18 @@ def local_files():
         parts = PurePosixPath(rel).parts
         if any(part in EXCLUDED_DIRS for part in parts):
             continue
-        if path.name in EXCLUDED_NAMES or path.suffix in EXCLUDED_SUFFIXES:
+        if path.name in EXCLUDED_NAMES or path.suffix.lower() in EXCLUDED_SUFFIXES:
             continue
         files[rel] = path
     return files
+
+
+def digest(path):
+    h = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            h.update(chunk)
+    return h.hexdigest()
 
 
 def remote_read(server, file_path):
@@ -89,7 +102,7 @@ def ensure_dirs(server, directory):
             api("POST", f"/servers/{server}/files/create-folder",
                 json={"root": parent, "name": part})
         except requests.HTTPError as exc:
-            # Existing directories are expected; other errors should not be hidden.
+            # Pterodactyl returns a client error if the directory already exists.
             if exc.response is None or exc.response.status_code not in (400, 409, 422):
                 raise
 
@@ -98,12 +111,16 @@ def upload(server, local_path, remote_path):
     directory = str(PurePosixPath(remote_path).parent)
     if directory != ".":
         ensure_dirs(server, directory)
-    signed = api("GET", f"/servers/{server}/files/upload",
-                 params={"directory": "/" if directory == "." else "/" + directory})
-    url = signed["attributes"]["url"]
-    with open(local_path, "rb") as stream:
-        response = requests.post(url, files={"files": (Path(local_path).name, stream)},
-                                 timeout=180)
+    signed = api(
+        "GET", f"/servers/{server}/files/upload",
+        params={"directory": "/" if directory == "." else "/" + directory},
+    )
+    with local_path.open("rb") as stream:
+        response = requests.post(
+            signed["attributes"]["url"],
+            files={"files": (local_path.name, stream)},
+            timeout=180,
+        )
         response.raise_for_status()
 
 
@@ -120,22 +137,38 @@ def delete_remote(server, stale):
 
 def main():
     server, name = get_server()
-    print(f"Synchronisiere KataBump-Server: {name} ({server})")
+    print(f"Synchronisiere Server: {name} ({server})")
     current = local_files()
-    previous_raw = remote_read(server, MANIFEST)
-    previous = set(json.loads(previous_raw)) if previous_raw else set()
-    stale = sorted(previous - set(current))
+    current_hashes = {rel: digest(path) for rel, path in current.items()}
+
+    raw_manifest = remote_read(server, MANIFEST)
+    first_run = raw_manifest is None
+    if first_run:
+        previous = {}
+        print("Erster Lauf erkannt: Der vollständige deploybare Repository-Inhalt wird übertragen.")
+    else:
+        previous = json.loads(raw_manifest)
+        # Backwards compatibility with the earlier manifest format (a list of paths).
+        if isinstance(previous, list):
+            previous = {path: None for path in previous}
+
+    stale = sorted(set(previous) - set(current))
     if stale:
-        print("Entferne:", ", ".join(stale))
+        print("Entferne gelöschte, zuvor verwaltete Dateien:", ", ".join(stale))
         delete_remote(server, stale)
 
-    for rel, path in sorted(current.items()):
-        print("Upload:", rel)
-        upload(server, str(path), rel)
+    changed = [
+        rel for rel, file_hash in current_hashes.items()
+        if first_run or previous.get(rel) != file_hash
+    ]
+    for rel in changed:
+        print(("Erst-Upload: " if first_run else "Upload/Update: ") + rel)
+        upload(server, current[rel], rel)
 
-    remote_write(server, MANIFEST, json.dumps(sorted(current), indent=2))
+    remote_write(server, MANIFEST, json.dumps(current_hashes, indent=2, sort_keys=True))
     api("POST", f"/servers/{server}/power", json={"signal": "restart"})
-    print("Dateien synchronisiert; Bot-Server wurde neu gestartet.")
+    print(f"Sync abgeschlossen: {len(changed)} Dateien übertragen, {len(stale)} entfernt.")
+    print("Nur der ausgewählte Bot-Server wurde neu gestartet.")
 
 
 if __name__ == "__main__":
