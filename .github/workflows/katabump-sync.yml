@@ -23,12 +23,12 @@ jobs:
         env:
           HOST: ${{ secrets.KATABUMP_SFTP_HOST }}
           PORT: ${{ secrets.KATABUMP_SFTP_PORT }}
-          USER: ${{ secrets.KATABUMP_SFTP_USER }}
+          SFTP_USER: ${{ secrets.KATABUMP_SFTP_USER }}
           PASSWORD: ${{ secrets.KATABUMP_SFTP_PASSWORD }}
         run: |
           set -euo pipefail
           : "${HOST:?Missing KATABUMP_SFTP_HOST}"
-          : "${USER:?Missing KATABUMP_SFTP_USER}"
+          : "${SFTP_USER:?Missing KATABUMP_SFTP_USER}"
           : "${PASSWORD:?Missing KATABUMP_SFTP_PASSWORD}"
           PORT="${PORT:-2022}"
           lftp <<EOF
@@ -36,7 +36,7 @@ jobs:
           set net:timeout 20
           set net:max-retries 2
           set sftp:auto-confirm yes
-          open -p "$PORT" -u "$USER","$PASSWORD" "sftp://$HOST"
+          open -p "$PORT" -u "$SFTP_USER","$PASSWORD" "sftp://$HOST"
           mirror --reverse --delete --verbose \
             --exclude-glob .env \
             --exclude-glob '*.sqlite3' \
