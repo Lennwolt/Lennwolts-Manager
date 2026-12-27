@@ -50,3 +50,12 @@ Die Datei `.env`, SQLite-Datenbanken, Git-Metadaten und der Ordner `.github` wer
 
 **Wichtig:** Den API-Key niemals in den Code oder in einen Commit schreiben. Nur als GitHub Secret speichern. Der Bot muss auf KataBump bereits eingerichtet sein und `main.py` als Python-Startdatei verwenden.
 
+
+
+### Erster vollständiger Sync
+
+Das Skript `.github/scripts/katabump_sync.py` ist zugleich der Erst-Sync. Beim allerersten Lauf (wenn noch kein `.katabump-sync-manifest.json` auf dem Server liegt) lädt es alle deploybaren Dateien aus dem Repository hoch. Danach werden nur neue/geänderte Dateien übertragen und zuvor synchronisierte, inzwischen gelöschte Dateien entfernt. Am Ende wird ausschließlich dieser Bot-Server neu gestartet.
+
+Einrichtung: In GitHub unter **Settings → Secrets and variables → Actions** das Secret `PTERODACTYL_API_TOKEN` setzen. Der Key muss genau Zugriff auf einen Server haben und Datei- sowie Power-Rechte besitzen. Optional kann `PTERODACTYL_PANEL_URL` als GitHub Actions Variable gesetzt werden; Standard ist `https://control.katabump.com`.
+
+Aus Sicherheits- und Betriebsgründen werden `.git/`, `.github/`, virtuelle Umgebungen, `.env`, Datenbanken und Python-Cache-Dateien nicht auf den Bot-Server kopiert. Das verhindert unter anderem, dass CI-Konfiguration, geheime Umgebungsdateien oder lokale Laufzeitdaten überschrieben werden.
