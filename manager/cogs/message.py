@@ -11,10 +11,19 @@ class PlainMessageModal(discord.ui.Modal, title="Nachricht senden"):
         max_length=2000, placeholder="Schreibe hier deine Nachricht ...")
 
     async def on_submit(self, interaction: discord.Interaction):
-        await interaction.channel.send(
-            self.message_text.value,
-            allowed_mentions=discord.AllowedMentions(everyone=True, users=True, roles=True))
-        await interaction.response.send_message(
+        if interaction.channel is None:
+            return await interaction.response.send_message(
+                "Dieser Befehl funktioniert nur in einem Textkanal.", ephemeral=True)
+        await interaction.response.defer(ephemeral=True)
+        try:
+            await interaction.channel.send(
+                self.message_text.value,
+                allowed_mentions=discord.AllowedMentions(everyone=True, users=True, roles=True))
+        except discord.HTTPException:
+            return await interaction.followup.send(
+                "Die Nachricht konnte nicht gesendet werden. Prüfe, ob der Bot in diesem Kanal schreiben darf.",
+                ephemeral=True)
+        await interaction.followup.send(
             "Deine Nachricht wurde gesendet.", ephemeral=True)
 
 
@@ -65,6 +74,7 @@ class EmbedMessageModal(discord.ui.Modal, title="Embed erstellen"):
             title=self.title_text.value.strip() or None,
             description=self.body_text.value.strip() or None,
             color=discord.Color(color_value))
+        await interaction.response.defer(ephemeral=True)
         try:
             if thumbnail_url:
                 embed.set_thumbnail(url=thumbnail_url)
@@ -76,12 +86,12 @@ class EmbedMessageModal(discord.ui.Modal, title="Embed erstellen"):
                 allowed_mentions=discord.AllowedMentions(
                     everyone=True, users=True, roles=True))
         except (discord.HTTPException, discord.InvalidArgument, ValueError):
-            return await interaction.response.send_message(
+            return await interaction.followup.send(
                 "Die Nachricht konnte nicht gesendet werden. Prüfe bitte die Bild-URLs "
                 "und ob der Bot in diesem Kanal Nachrichten und Embeds senden darf.",
                 ephemeral=True)
 
-        await interaction.response.send_message(
+        await interaction.followup.send(
             "Dein Embed wurde gesendet.", ephemeral=True)
 
 
