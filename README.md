@@ -33,3 +33,26 @@ Use `/manager_setup`, then `/set_log_channel`, `/set_welcome_channel`, `/set_aut
 
 ## Important
 Never paste your bot token into chat or commit it to GitHub. Keep it only in your local `.env` or your host's secret/environment-variable settings. Test in a private server first.
+## Automatischer KataBump-Deploy
+
+Der Workflow `.github/workflows/katabump-sync.yml` läuft bei jedem Push auf `main`. Er synchronisiert den Repository-Inhalt nach `/home/container`: neue Dateien werden hochgeladen, geänderte überschrieben und entfernte Repository-Dateien auf dem Server gelöscht. Danach wird nur der in den Secrets konfigurierte KataBump-Server (dein Bot-Server) neu gestartet.
+
+`.env`, SQLite-Datenbanken (`*.sqlite3` / `*.db`), Git-Metadaten und `.github` werden beim Spiegeln ausgeschlossen, damit Zugangsdaten und Bot-Datenbank erhalten bleiben.
+
+### Einmalige Einrichtung
+
+Lege in GitHub unter **Settings → Secrets and variables → Actions** diese Repository-Secrets an:
+
+| Secret | Inhalt |
+|---|---|
+| `KATABUMP_SFTP_HOST` | SFTP-Hostname aus KataBump → Settings (ohne `sftp://`) |
+| `KATABUMP_SFTP_PORT` | SFTP-Port (laut KataBump-FAQ normalerweise `2022`) |
+| `KATABUMP_SFTP_USER` | Server-ID / SFTP-Benutzername |
+| `KATABUMP_SFTP_PASSWORD` | SFTP-Passwort |
+| `KATABUMP_PANEL_URL` | Panel-Adresse, z. B. `https://control.katabump.com` |
+| `KATABUMP_API_TOKEN` | Client-API-Token des Panels |
+| `KATABUMP_SERVER_ID` | Server-Identifier aus der Server-URL |
+
+Der API-Token muss die Power-Aktion für genau diesen Server erlauben. Der Neustart nutzt die Pterodactyl-kompatible Client-API. Ob KataBump für dein Konto Client-API-Tokens freigibt, ist in den öffentlich verfügbaren KataBump-Anleitungen nicht bestätigt; falls nicht, muss der Neustart-Aufruf angepasst werden.
+
+**Sicherheit:** Discord-Token und Zugangsdaten niemals committen, sondern nur als GitHub Secrets speichern. KataBump muss bereits eingerichtet sein und `main.py` muss als Python-Startdatei konfiguriert sein.

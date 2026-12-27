@@ -1,0 +1,68 @@
+name: KataBump Sync
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: katabump-deploy
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install lftp
+        run: sudo apt-get update && sudo apt-get install -y lftp
+      - name: Sync files to KataBump
+        env:
+          HOST: ${{ secrets.KATABUMP_SFTP_HOST }}
+          PORT: ${{ secrets.KATABUMP_SFTP_PORT }}
+          USER: ${{ secrets.KATABUMP_SFTP_USER }}
+          PASSWORD: ${{ secrets.KATABUMP_SFTP_PASSWORD }}
+        run: |
+          set -euo pipefail
+          : "${HOST:?Missing KATABUMP_SFTP_HOST}"
+          : "${USER:?Missing KATABUMP_SFTP_USER}"
+          : "${PASSWORD:?Missing KATABUMP_SFTP_PASSWORD}"
+          PORT="${PORT:-2022}"
+          lftp <<EOF
+          set cmd:fail-exit yes
+          set net:timeout 20
+          set net:max-retries 2
+          set sftp:auto-confirm yes
+          open -p "$PORT" -u "$USER","$PASSWORD" "sftp://$HOST"
+          mirror --reverse --delete --verbose \
+            --exclude-glob .env \
+            --exclude-glob '*.sqlite3' \
+            --exclude-glob '*.db' \
+            --exclude-glob '.git' \
+            --exclude-glob '.git/**' \
+            --exclude-glob '.github' \
+            --exclude-glob '.github/**' \
+            --exclude-glob '__pycache__' \
+            --exclude-glob '__pycache__/**' \
+            ./ /home/container/
+          bye
+          EOF
+      - name: Restart only this KataBump bot server
+        env:
+          PANEL_URL: ${{ secrets.KATABUMP_PANEL_URL }}
+          API_TOKEN: ${{ secrets.KATABUMP_API_TOKEN }}
+          SERVER_ID: ${{ secrets.KATABUMP_SERVER_ID }}
+        run: |
+          set -euo pipefail
+          : "${PANEL_URL:?Missing KATABUMP_PANEL_URL}"
+          : "${API_TOKEN:?Missing KATABUMP_API_TOKEN}"
+          : "${SERVER_ID:?Missing KATABUMP_SERVER_ID}"
+          PANEL_URL="${PANEL_URL%/}"
+          curl --fail-with-body --silent --show-error -X POST "$PANEL_URL/api/client/servers/$SERVER_ID/power" \
+            -H "Authorization: Bearer $API_TOKEN" \
+            -H "Content-Type: application/json" \
+            -H "Accept: Application/vnd.pterodactyl.v1+json" \
+            --data '{"signal":"restart"}'
