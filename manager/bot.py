@@ -23,16 +23,20 @@ class LennwoltsManager(commands.Bot):
         await self.load_extension("manager.cogs.core")
         await self.load_extension("manager.cogs.moderation")
         await self.load_extension("manager.cogs.tickets")
+        await self.load_extension("manager.cogs.message")
 
-        # Sämtliche globalen Slash-Commands dieses Bots entfernen.
-        self.tree.clear_commands(guild=None)
+        # Nur /message soll als Slash-Command verfügbar sein.
+        for command in self.tree.get_commands():
+            if command.name != "message":
+                self.tree.remove_command(command.name, type=command.type)
         await self.tree.sync()
 
     async def sync_guild_commands(self, guild: discord.Guild) -> None:
-        """Entfernt sämtliche servergebundenen Slash-Commands dieses Bots."""
+        """Veröffentlicht ausschließlich den global registrierten /message-Command."""
         self.tree.clear_commands(guild=guild)
+        self.tree.copy_global_to(guild=guild)
         await self.tree.sync(guild=guild)
-        print(f"Alle Slash-Commands für {guild.name} entfernt.")
+        print(f"/message für {guild.name} synchronisiert.")
 
     async def on_ready(self) -> None:
         print(f"Angemeldet als {self.user} (ID: {self.user.id})")
