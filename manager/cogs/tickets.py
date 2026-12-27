@@ -128,12 +128,23 @@ class TicketCategorySelect(discord.ui.Select):
                 view_channel=True, send_messages=True, read_message_history=True
             ),
         }
-        channel = await interaction.guild.create_text_channel(
-            name=f"{prefix}-{user_part}"[:95],
-            category=parent,
-            overwrites=overwrites,
-            reason=f"Ticket von {interaction.user} ({selected['name']})",
-        )
+        if interaction.guild.me:
+            overwrites[interaction.guild.me] = discord.PermissionOverwrite(
+                view_channel=True, send_messages=True, read_message_history=True
+            )
+        await interaction.response.defer(ephemeral=True)
+        try:
+            channel = await interaction.guild.create_text_channel(
+                name=f"{prefix}-{user_part}"[:95],
+                category=parent,
+                overwrites=overwrites,
+                reason=f"Ticket von {interaction.user} ({selected['name']})",
+            )
+        except discord.HTTPException:
+            return await interaction.followup.send(
+                "Der Ticket-Kanal konnte nicht erstellt werden. Bitte prüfe die Rechte des Bots.",
+                ephemeral=True,
+            )
         await database.execute(
             "INSERT INTO tickets (guild_id, channel_id, opener_id) VALUES (?, ?, ?)",
             (interaction.guild_id, channel.id, interaction.user.id),
@@ -150,7 +161,7 @@ class TicketCategorySelect(discord.ui.Select):
             content=support_role.mention, embed=embed, view=TicketControlView(),
             allowed_mentions=discord.AllowedMentions(roles=True, users=True),
         )
-        await interaction.response.send_message(
+        await interaction.followup.send(
             f"Dein Ticket wurde erstellt: {channel.mention}", ephemeral=True
         )
 
@@ -190,7 +201,7 @@ class CategoryWelcomeModal(discord.ui.Modal, title="Willkommensnachricht"):
         await interaction.response.defer(ephemeral=True)
         await interaction.followup.send(
             "Willkommensnachricht für diese Kategorie gespeichert.",
-            ephemeral=True, delete_after=4,
+            ephemeral=True,
         )
 
 
@@ -242,12 +253,16 @@ class CategoryDraftView(discord.ui.View):
             f"**Kanal-Prefix:** `{self.draft.get('prefix') or 'ticket'}`"
         )
 
-    @discord.ui.role_select(placeholder="Eigene Support-Rolle (optional)", min_values=0, max_values=1)
+    @discord.ui.select(
+        cls=discord.ui.RoleSelect,
+        placeholder="Eigene Support-Rolle (optional)", min_values=0, max_values=1,
+    )
     async def choose_role(self, interaction: discord.Interaction, select: discord.ui.RoleSelect):
         self.draft["support_role_id"] = select.values[0].id if select.values else None
         await interaction.response.edit_message(content=self.summary(), view=self)
 
-    @discord.ui.channel_select(
+    @discord.ui.select(
+        cls=discord.ui.ChannelSelect,
         placeholder="Eigene Discord-Kategorie (optional)",
         channel_types=[discord.ChannelType.category], min_values=0, max_values=1,
     )
@@ -357,7 +372,8 @@ class TicketSetupView(discord.ui.View):
             return False
         return True
 
-    @discord.ui.channel_select(
+    @discord.ui.select(
+        cls=discord.ui.ChannelSelect,
         placeholder="Panel-Kanal auswählen", channel_types=[discord.ChannelType.text],
         min_values=1, max_values=1, row=0,
     )
@@ -365,7 +381,8 @@ class TicketSetupView(discord.ui.View):
         self.channel_id = select.values[0].id
         await interaction.response.edit_message(embed=self.build_embed(), view=self)
 
-    @discord.ui.channel_select(
+    @discord.ui.select(
+        cls=discord.ui.ChannelSelect,
         placeholder="Standard-Kategorie für Ticket-Kanäle auswählen",
         channel_types=[discord.ChannelType.category], min_values=1, max_values=1, row=1,
     )
@@ -373,7 +390,8 @@ class TicketSetupView(discord.ui.View):
         self.parent_id = select.values[0].id
         await interaction.response.edit_message(embed=self.build_embed(), view=self)
 
-    @discord.ui.role_select(
+    @discord.ui.select(
+        cls=discord.ui.RoleSelect,
         placeholder="Standard-Support-Rolle auswählen", min_values=1, max_values=1, row=2,
     )
     async def choose_support_role(self, interaction: discord.Interaction, select: discord.ui.RoleSelect):
@@ -402,7 +420,7 @@ class TicketSetupView(discord.ui.View):
         await interaction.response.edit_message(embed=self.build_embed(), view=self)
 
     @discord.ui.button(label="Speichern und Veröffentlichen", style=discord.ButtonStyle.success,
-                       emoji="💾", row=1)
+                       emoji="💾", row=4)
     async def publish(self, interaction: discord.Interaction, button: discord.ui.Button):
         if not self.channel_id or not self.parent_id or not self.support_role_id:
             return await interaction.response.send_message(
