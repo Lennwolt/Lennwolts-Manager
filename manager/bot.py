@@ -28,7 +28,8 @@ class LennwoltsManager(commands.Bot):
         # Nur /message soll als Slash-Command verfügbar sein.
         for command in self.tree.get_commands():
             if command.name != "message":
-                self.tree.remove_command(command.name, type=command.type)
+                command_type = getattr(command, "type", discord.AppCommandType.chat_input)
+                self.tree.remove_command(command.name, type=command_type)
         await self.tree.sync()
 
     async def sync_guild_commands(self, guild: discord.Guild) -> None:
