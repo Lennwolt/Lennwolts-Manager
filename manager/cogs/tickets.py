@@ -10,13 +10,13 @@ from .. import database
 class TicketPanelView(discord.ui.View):
     """Persistentes Ticket-Panel mit bis zu 20 auswählbaren Kategorien."""
 
-    def __init__(self, categories: list[dict]):
+    def __init__(self, categories: list[dict], guild_id: int):
         super().__init__(timeout=None)
-        self.add_item(TicketCategorySelect(categories))
+        self.add_item(TicketCategorySelect(categories, guild_id))
 
 
 class TicketCategorySelect(discord.ui.Select):
-    def __init__(self, categories: list[dict]):
+    def __init__(self, categories: list[dict], guild_id: int):
         options = [
             discord.SelectOption(
                 label=item["name"][:100],
@@ -31,7 +31,7 @@ class TicketCategorySelect(discord.ui.Select):
             min_values=1,
             max_values=1,
             options=options,
-            custom_id="lm:ticket_category_select",
+            custom_id=f"lm:ticket_category_select:{guild_id}",
         )
         self.categories = categories
 
@@ -351,7 +351,7 @@ class TicketSetupView(discord.ui.View):
             description=self.panel_message,
             color=discord.Color.blurple(),
         )
-        view = TicketPanelView(self.categories)
+        view = TicketPanelView(self.categories, self.guild_id)
         message = await channel.send(embed=panel, view=view)
         self.bot.add_view(view, message_id=message.id)
         await interaction.response.edit_message(
@@ -405,4 +405,4 @@ async def setup(bot: commands.Bot):
     panels = await database.fetchall("SELECT * FROM ticket_panels")
     for panel in panels:
         categories = json.loads(panel["categories_json"])
-        bot.add_view(TicketPanelView(categories))
+        bot.add_view(TicketPanelView(categories, panel["guild_id"]))
