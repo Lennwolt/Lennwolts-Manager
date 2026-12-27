@@ -33,3 +33,20 @@ Use `/manager_setup`, then `/set_log_channel`, `/set_welcome_channel`, `/set_aut
 
 ## Important
 Never paste your bot token into chat or commit it to GitHub. Keep it only in your local `.env` or your host's secret/environment-variable settings. Test in a private server first.
+
+## Automatischer KataBump-Deploy per Pterodactyl API
+
+Der Workflow `.github/workflows/katabump-sync.yml` startet bei jedem Push auf `main`. Er verwendet die Pterodactyl Client API unter `https://control.katabump.com`, lädt neue/geänderte Dateien hoch, entfernt Dateien, die beim letzten Sync vom Repository verwaltet wurden und inzwischen gelöscht sind, und startet anschließend nur den ermittelten Bot-Server neu.
+
+### Einmalige Einrichtung
+
+In GitHub unter **Settings → Secrets and variables → Actions** genau dieses Repository-Secret anlegen:
+
+- `PTERODACTYL_API_TOKEN` – dein Pterodactyl **Client API Key** (persönlicher Key, nicht Application API Key).
+
+Der Workflow ermittelt den Server automatisch über die Serverliste des API-Keys. Aus Sicherheitsgründen muss der Key genau Zugriff auf **einen** Server haben. Wenn mehrere Server erreichbar sind, bricht der Workflow ab, statt versehentlich den falschen Server zu ändern. Der API-Key braucht Dateiverwaltungs- und Power-Rechte (Dateien auflisten/hochladen/schreiben/löschen sowie Neustart).
+
+Die Datei `.env`, SQLite-Datenbanken, Git-Metadaten und der Ordner `.github` werden nicht synchronisiert. Die Datei `.katabump-sync-manifest.json` merkt sich, welche Dateien dieser Workflow verwaltet, damit beim Löschen keine fremden Serverdateien angefasst werden.
+
+**Wichtig:** Den API-Key niemals in den Code oder in einen Commit schreiben. Nur als GitHub Secret speichern. Der Bot muss auf KataBump bereits eingerichtet sein und `main.py` als Python-Startdatei verwenden.
+

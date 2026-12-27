@@ -1,4 +1,4 @@
-name: KataBump Sync
+name: KataBump API Sync
 
 on:
   push:
@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: katabump-deploy
+  group: katabump-api-deploy
   cancel-in-progress: false
 
 permissions:
@@ -17,52 +17,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Install lftp
-        run: sudo apt-get update && sudo apt-get install -y lftp
-      - name: Sync files to KataBump
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install API client dependency
+        run: python -m pip install requests
+      - name: Sync files and restart bot through Pterodactyl API
         env:
-          HOST: ${{ secrets.KATABUMP_SFTP_HOST }}
-          PORT: ${{ secrets.KATABUMP_SFTP_PORT }}
-          SFTP_USER: ${{ secrets.KATABUMP_SFTP_USER }}
-          PASSWORD: ${{ secrets.KATABUMP_SFTP_PASSWORD }}
-        run: |
-          set -euo pipefail
-          : "${HOST:?Missing KATABUMP_SFTP_HOST}"
-          : "${SFTP_USER:?Missing KATABUMP_SFTP_USER}"
-          : "${PASSWORD:?Missing KATABUMP_SFTP_PASSWORD}"
-          PORT="${PORT:-2022}"
-          lftp <<EOF
-          set cmd:fail-exit yes
-          set net:timeout 20
-          set net:max-retries 2
-          set sftp:auto-confirm yes
-          open -p "$PORT" -u "$SFTP_USER","$PASSWORD" "sftp://$HOST"
-          mirror --reverse --delete --verbose \
-            --exclude-glob .env \
-            --exclude-glob '*.sqlite3' \
-            --exclude-glob '*.db' \
-            --exclude-glob '.git' \
-            --exclude-glob '.git/**' \
-            --exclude-glob '.github' \
-            --exclude-glob '.github/**' \
-            --exclude-glob '__pycache__' \
-            --exclude-glob '__pycache__/**' \
-            ./ /home/container/
-          bye
-          EOF
-      - name: Restart only this KataBump bot server
-        env:
-          PANEL_URL: ${{ secrets.KATABUMP_PANEL_URL }}
-          API_TOKEN: ${{ secrets.KATABUMP_API_TOKEN }}
-          SERVER_ID: ${{ secrets.KATABUMP_SERVER_ID }}
-        run: |
-          set -euo pipefail
-          : "${PANEL_URL:?Missing KATABUMP_PANEL_URL}"
-          : "${API_TOKEN:?Missing KATABUMP_API_TOKEN}"
-          : "${SERVER_ID:?Missing KATABUMP_SERVER_ID}"
-          PANEL_URL="${PANEL_URL%/}"
-          curl --fail-with-body --silent --show-error -X POST "$PANEL_URL/api/client/servers/$SERVER_ID/power" \
-            -H "Authorization: Bearer $API_TOKEN" \
-            -H "Content-Type: application/json" \
-            -H "Accept: Application/vnd.pterodactyl.v1+json" \
-            --data '{"signal":"restart"}'
+          PTERODACTYL_API_TOKEN: ${{ secrets.PTERODACTYL_API_TOKEN }}
+        run: python .github/scripts/katabump_sync.py
