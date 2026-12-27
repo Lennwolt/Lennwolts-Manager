@@ -28,34 +28,26 @@ The requested full team dashboard and rank lifecycle, team notes/history/statist
 5. Invite with `bot` and `applications.commands` scopes. Grant only the permissions needed: Manage Roles, Manage Channels, Moderate Members, Ban Members, View Channels, Send Messages, Embed Links and Read Message History.
 6. Run: `python main.py`
 
-## First setup
-Use `/manager_setup`, then `/set_log_channel`, `/set_welcome_channel`, `/set_autorole`, `/verify_panel` and `/set_ticket_config`. Finally post `/ticket_panel`.
+## KataBump: öffentliches GitHub-Repository automatisch beim Start aktualisieren
+
+Das Repository ist öffentlich. KataBump kann es deshalb per HTTPS ohne GitHub-Token klonen und aktualisieren. Es wird kein Pterodactyl-/KataBump-API-Key benötigt und kein Hosting-Token in GitHub Actions gespeichert.
+
+### Einmalige Einrichtung auf KataBump
+1. Öffne die Server-Konsole und stelle sicher, dass das Projektverzeichnis leer ist.
+2. Klone das Repository im Projektverzeichnis (normalerweise `/home/container`):
+   ```bash
+   git clone https://github.com/Lennwolt/Lennwolts-Manager.git .
+   ```
+3. Stelle im Tab **Startup** die Python-Startdatei auf `launcher.py`.
+4. Hinterlege deinen Discord-Bot-Token weiterhin ausschließlich als Umgebungsvariable auf KataBump (z. B. `DISCORD_TOKEN`). Der Discord-Token gehört nicht auf GitHub.
+5. Starte den Server.
+
+Bei jedem Start führt `launcher.py` zuerst `git pull --ff-only origin main` aus und startet danach `main.py`. KataBump installiert die Pakete aus `requirements.txt` gemäß seiner Python-Abhängigkeitsverwaltung.
+
+### Wann werden Änderungen übernommen?
+Ein Push nach GitHub wird beim nächsten Start/Neustart des KataBump-Servers abgerufen. Ein laufender Bot wird durch einen GitHub-Push allein nicht sofort neu gestartet. Dafür wäre eine von KataBump unterstützte GitHub-Auto-Deploy/Webhook-Funktion oder eine authentifizierte Neustart-Schnittstelle nötig. Der hier eingerichtete Git-Pull benötigt aber keinen GitHub-Token, solange das Repository öffentlich bleibt.
+
+Wenn du das Repository später auf privat stellst, funktioniert der anonyme Clone/Pull nicht mehr; dann ist eine Authentifizierung für Git erforderlich.
 
 ## Important
-Never paste your bot token into chat or commit it to GitHub. Keep it only in your local `.env` or your host's secret/environment-variable settings. Test in a private server first.
-
-## Automatischer KataBump-Deploy per Pterodactyl API
-
-Der Workflow `.github/workflows/katabump-sync.yml` startet bei jedem Push auf `main`. Er verwendet die Pterodactyl Client API unter `https://control.katabump.com`, lädt neue/geänderte Dateien hoch, entfernt Dateien, die beim letzten Sync vom Repository verwaltet wurden und inzwischen gelöscht sind, und startet anschließend nur den ermittelten Bot-Server neu.
-
-### Einmalige Einrichtung
-
-In GitHub unter **Settings → Secrets and variables → Actions** genau dieses Repository-Secret anlegen:
-
-- `PTERODACTYL_API_TOKEN` – dein Pterodactyl **Client API Key** (persönlicher Key, nicht Application API Key).
-
-Der Workflow ermittelt den Server automatisch über die Serverliste des API-Keys. Aus Sicherheitsgründen muss der Key genau Zugriff auf **einen** Server haben. Wenn mehrere Server erreichbar sind, bricht der Workflow ab, statt versehentlich den falschen Server zu ändern. Der API-Key braucht Dateiverwaltungs- und Power-Rechte (Dateien auflisten/hochladen/schreiben/löschen sowie Neustart).
-
-Die Datei `.env`, SQLite-Datenbanken, Git-Metadaten und der Ordner `.github` werden nicht synchronisiert. Die Datei `.katabump-sync-manifest.json` merkt sich, welche Dateien dieser Workflow verwaltet, damit beim Löschen keine fremden Serverdateien angefasst werden.
-
-**Wichtig:** Den API-Key niemals in den Code oder in einen Commit schreiben. Nur als GitHub Secret speichern. Der Bot muss auf KataBump bereits eingerichtet sein und `main.py` als Python-Startdatei verwenden.
-
-
-
-### Erster vollständiger Sync
-
-Das Skript `.github/scripts/katabump_sync.py` ist zugleich der Erst-Sync. Beim allerersten Lauf (wenn noch kein `.katabump-sync-manifest.json` auf dem Server liegt) lädt es alle deploybaren Dateien aus dem Repository hoch. Danach werden nur neue/geänderte Dateien übertragen und zuvor synchronisierte, inzwischen gelöschte Dateien entfernt. Am Ende wird ausschließlich dieser Bot-Server neu gestartet.
-
-Einrichtung: In GitHub unter **Settings → Secrets and variables → Actions** das Secret `PTERODACTYL_API_TOKEN` setzen. Der Key muss genau Zugriff auf einen Server haben und Datei- sowie Power-Rechte besitzen. Optional kann `PTERODACTYL_PANEL_URL` als GitHub Actions Variable gesetzt werden; Standard ist `https://control.katabump.com`.
-
-Aus Sicherheits- und Betriebsgründen werden `.git/`, `.github/`, virtuelle Umgebungen, `.env`, Datenbanken und Python-Cache-Dateien nicht auf den Bot-Server kopiert. Das verhindert unter anderem, dass CI-Konfiguration, geheime Umgebungsdateien oder lokale Laufzeitdaten überschrieben werden.
+Never paste your bot token into chat or commit it to GitHub. Keep it only in KataBump's environment-variable settings or a local `.env` file that is excluded from Git. Test in a private Discord server first.
