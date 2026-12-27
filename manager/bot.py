@@ -18,16 +18,34 @@ class LennwoltsManager(commands.Bot):
         await self.load_extension("manager.cogs.core")
         await self.load_extension("manager.cogs.moderation")
         await self.load_extension("manager.cogs.tickets")
+        # Globale Commands registrieren; Guild-Sync folgt, sobald Discord-Guilds geladen sind.
         await self.tree.sync()
+
+    async def sync_guild_commands(self, guild: discord.Guild) -> None:
+        """Spiegelt globale Slash-Commands in einen Server (sofortige Aktualisierung)."""
+        self.tree.copy_global_to(guild=guild)
+        await self.tree.sync(guild=guild)
+        print(f"Slash-Commands für {guild.name} aktualisiert.")
 
     async def on_ready(self) -> None:
         print(f"Angemeldet als {self.user} (ID: {self.user.id})")
+        for guild in self.guilds:
+            try:
+                await self.sync_guild_commands(guild)
+            except discord.HTTPException as error:
+                logging.warning("Slash-Command-Sync für %s fehlgeschlagen: %s", guild.id, error)
         await self.change_presence(
             activity=discord.Activity(
                 type=discord.ActivityType.watching,
                 name="den Server",
             )
         )
+
+    async def on_guild_join(self, guild: discord.Guild) -> None:
+        try:
+            await self.sync_guild_commands(guild)
+        except discord.HTTPException as error:
+            logging.warning("Slash-Command-Sync für neuen Server %s fehlgeschlagen: %s", guild.id, error)
 
     async def on_member_join(self, member: discord.Member) -> None:
         cfg = await database.setting(member.guild.id)
