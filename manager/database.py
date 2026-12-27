@@ -33,7 +33,15 @@ CREATE TABLE IF NOT EXISTS audit_events (
     details TEXT NOT NULL,
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
-CREATE TABLE IF NOT EXISTS ticket_panels (\n    guild_id INTEGER PRIMARY KEY,\n    ticket_category_id INTEGER NOT NULL,\n    support_role_id INTEGER NOT NULL,\n    panel_channel_id INTEGER NOT NULL,\n    panel_message TEXT NOT NULL,\n    categories_json TEXT NOT NULL\n);\nCREATE TABLE IF NOT EXISTS tickets (
+CREATE TABLE IF NOT EXISTS ticket_panels (
+    guild_id INTEGER PRIMARY KEY,
+    ticket_category_id INTEGER NOT NULL,
+    support_role_id INTEGER NOT NULL,
+    panel_channel_id INTEGER NOT NULL,
+    panel_message TEXT NOT NULL,
+    categories_json TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS tickets (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     guild_id INTEGER NOT NULL,
     channel_id INTEGER NOT NULL UNIQUE,
