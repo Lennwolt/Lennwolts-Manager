@@ -9,6 +9,7 @@ class LennwoltsManager(commands.Bot):
         intents = discord.Intents.default()
         intents.members = True
         intents.guilds = True
+        intents.message_content = True
         intents.moderation = True
         super().__init__(command_prefix="!", intents=intents)
 
