@@ -18,26 +18,21 @@ class LennwoltsManager(commands.Bot):
     async def setup_hook(self) -> None:
         await database.initialize()
 
-        # Alte globale Slash-Commands zuerst bei Discord entfernen.
-        self.tree.clear_commands(guild=None)
-        await self.tree.sync()
-
-        # Danach die aktuellen Commands laden und neu veröffentlichen.
+        # Extensions weiterhin laden, damit Buttons und andere UI-Funktionen
+        # (z. B. Ticket schließen und Verifizierung) erhalten bleiben.
         await self.load_extension("manager.cogs.core")
         await self.load_extension("manager.cogs.moderation")
         await self.load_extension("manager.cogs.tickets")
+
+        # Sämtliche globalen Slash-Commands dieses Bots entfernen.
+        self.tree.clear_commands(guild=None)
         await self.tree.sync()
 
     async def sync_guild_commands(self, guild: discord.Guild) -> None:
-        """Löscht alte Server-Commands und veröffentlicht anschließend die aktuellen."""
-        # Zuerst die bei Discord gespeicherten Guild-Commands wirklich entfernen.
+        """Entfernt sämtliche servergebundenen Slash-Commands dieses Bots."""
         self.tree.clear_commands(guild=guild)
         await self.tree.sync(guild=guild)
-
-        # Erst danach die aktuellen globalen Commands für diesen Server kopieren.
-        self.tree.copy_global_to(guild=guild)
-        await self.tree.sync(guild=guild)
-        print(f"Slash-Commands für {guild.name} aktualisiert.")
+        print(f"Alle Slash-Commands für {guild.name} entfernt.")
 
     async def on_ready(self) -> None:
         print(f"Angemeldet als {self.user} (ID: {self.user.id})")
@@ -45,7 +40,7 @@ class LennwoltsManager(commands.Bot):
             try:
                 await self.sync_guild_commands(guild)
             except discord.HTTPException as error:
-                logging.warning("Slash-Command-Sync für %s fehlgeschlagen: %s", guild.id, error)
+                logging.warning("Slash-Command-Löschung für %s fehlgeschlagen: %s", guild.id, error)
         await self.change_presence(
             activity=discord.Activity(
                 type=discord.ActivityType.watching,
@@ -57,7 +52,7 @@ class LennwoltsManager(commands.Bot):
         try:
             await self.sync_guild_commands(guild)
         except discord.HTTPException as error:
-            logging.warning("Slash-Command-Sync für neuen Server %s fehlgeschlagen: %s", guild.id, error)
+            logging.warning("Slash-Command-Löschung für neuen Server %s fehlgeschlagen: %s", guild.id, error)
 
     async def on_member_join(self, member: discord.Member) -> None:
         cfg = await database.setting(member.guild.id)
