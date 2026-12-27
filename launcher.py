@@ -4,6 +4,7 @@
 Configure KataBump's Python start file as: launcher.py
 The repository must first be cloned into /home/container.
 """
+import os
 import subprocess
 import sys
 import time
@@ -103,8 +104,9 @@ def main():
                     flush=True,
                 )
 
-            bot = start_bot()
-            next_check = time.monotonic() + CHECK_INTERVAL
+            # Auch Änderungen an launcher.py selbst übernehmen.
+            print("Starte den aktualisierten Launcher neu ...", flush=True)
+            os.execv(sys.executable, [sys.executable, str(ROOT / "launcher.py")])
 
     except KeyboardInterrupt:
         print("Launcher wird beendet ...", flush=True)
