@@ -139,11 +139,12 @@ class TicketControlView(discord.ui.View):
             return await interaction.response.send_message(
                 "Dieses Ticket ist nicht als offen registriert.", ephemeral=True
             )
-        cfg = await database.setting(interaction.guild_id)
+        cfg = await database.fetchone(
+            "SELECT support_role_id FROM ticket_panels WHERE guild_id=?",
+            (interaction.guild_id,),
+        )
         support_role = (
-            interaction.guild.get_role(cfg.get("ticket_support_role_id"))
-            if cfg.get("ticket_support_role_id")
-            else None
+            interaction.guild.get_role(cfg["support_role_id"]) if cfg else None
         )
         is_opener = interaction.user.id == row["opener_id"]
         is_support = support_role and support_role in interaction.user.roles
@@ -253,6 +254,7 @@ class TicketSetupView(discord.ui.View):
         self.channel_id = channel_id
         self.categories: list[dict] = []
         self.panel_message = "Wähle unten eine Kategorie aus, um ein Ticket zu öffnen."
+        self.setup_interaction: discord.Interaction | None = None
 
     def build_embed(self) -> discord.Embed:
         lines = []
@@ -276,7 +278,16 @@ class TicketSetupView(discord.ui.View):
         return embed
 
     async def refresh(self, interaction: discord.Interaction):
-        await interaction.response.edit_message(embed=self.build_embed(), view=self)
+        # Modal-Submit-Interaktionen besitzen keine normale Komponenten-Nachricht;
+        # deshalb wird die ursprüngliche ephemere Setup-Nachricht bearbeitet.
+        if interaction.type == discord.InteractionType.modal_submit:
+            await interaction.response.defer()
+            if self.setup_interaction:
+                await self.setup_interaction.edit_original_response(
+                    embed=self.build_embed(), view=self
+                )
+        else:
+            await interaction.response.edit_message(embed=self.build_embed(), view=self)
 
     @discord.ui.button(label="Kategorie hinzufügen", style=discord.ButtonStyle.primary, emoji="➕")
     async def add_category(self, interaction: discord.Interaction, button: discord.ui.Button):
@@ -384,6 +395,7 @@ class Tickets(commands.Cog):
             view=editor,
             ephemeral=True,
         )
+        editor.setup_interaction = interaction
 
 
 async def setup(bot: commands.Bot):
