@@ -315,14 +315,13 @@ class CategoryBasicsModal(discord.ui.Modal, title="Ticket-Kategorie erstellen"):
 
 
 class TicketSetupView(discord.ui.View):
-    def __init__(self, bot: commands.Bot, guild_id: int, parent_id: int,
-                 support_role_id: int, channel_id: int):
+    def __init__(self, bot: commands.Bot, guild_id: int):
         super().__init__(timeout=900)
         self.bot = bot
         self.guild_id = guild_id
-        self.parent_id = parent_id
-        self.support_role_id = support_role_id
-        self.channel_id = channel_id
+        self.parent_id: int | None = None
+        self.support_role_id: int | None = None
+        self.channel_id: int | None = None
         self.categories: list[dict] = []
         self.panel_message = DEFAULT_PANEL_MESSAGE
         self.setup_interaction: discord.Interaction | None = None
@@ -338,6 +337,9 @@ class TicketSetupView(discord.ui.View):
             description="\n".join(lines) or "Noch keine Kategorien hinzugefügt.",
             color=discord.Color.blurple(),
         )
+        embed.add_field(name="Panel-Kanal", value=f"<#{self.channel_id}>" if self.channel_id else "Noch nicht ausgewählt", inline=True)
+        embed.add_field(name="Standard-Ticket-Kategorie", value=f"<#{self.parent_id}>" if self.parent_id else "Noch nicht ausgewählt", inline=True)
+        embed.add_field(name="Standard-Support-Rolle", value=f"<@&{self.support_role_id}>" if self.support_role_id else "Noch nicht ausgewählt", inline=True)
         embed.add_field(name="Panel-Nachricht", value=self.panel_message[:1024], inline=False)
         embed.add_field(name="Kategorien", value=f"{len(self.categories)}/20", inline=True)
         embed.set_footer(text="Kategorien hinzufügen, Nachrichten bearbeiten und anschließend veröffentlichen.")
@@ -355,8 +357,31 @@ class TicketSetupView(discord.ui.View):
             return False
         return True
 
+    @discord.ui.channel_select(
+        placeholder="Panel-Kanal auswählen", channel_types=[discord.ChannelType.text],
+        min_values=1, max_values=1, row=0,
+    )
+    async def choose_panel_channel(self, interaction: discord.Interaction, select: discord.ui.ChannelSelect):
+        self.channel_id = select.values[0].id
+        await interaction.response.edit_message(embed=self.build_embed(), view=self)
+
+    @discord.ui.channel_select(
+        placeholder="Standard-Kategorie für Ticket-Kanäle auswählen",
+        channel_types=[discord.ChannelType.category], min_values=1, max_values=1, row=1,
+    )
+    async def choose_ticket_category(self, interaction: discord.Interaction, select: discord.ui.ChannelSelect):
+        self.parent_id = select.values[0].id
+        await interaction.response.edit_message(embed=self.build_embed(), view=self)
+
+    @discord.ui.role_select(
+        placeholder="Standard-Support-Rolle auswählen", min_values=1, max_values=1, row=2,
+    )
+    async def choose_support_role(self, interaction: discord.Interaction, select: discord.ui.RoleSelect):
+        self.support_role_id = select.values[0].id
+        await interaction.response.edit_message(embed=self.build_embed(), view=self)
+
     @discord.ui.button(label="Ticket-Kategorien hinzufügen", style=discord.ButtonStyle.primary,
-                       emoji="➕")
+                       emoji="➕", row=3)
     async def add_category(self, interaction: discord.Interaction, button: discord.ui.Button):
         if len(self.categories) >= 20:
             return await interaction.response.send_message(
@@ -365,12 +390,12 @@ class TicketSetupView(discord.ui.View):
         await interaction.response.send_modal(CategoryBasicsModal(self))
 
     @discord.ui.button(label="Panel-Nachricht bearbeiten", style=discord.ButtonStyle.secondary,
-                       emoji="✏️")
+                       emoji="✏️", row=3)
     async def edit_panel(self, interaction: discord.Interaction, button: discord.ui.Button):
         await interaction.response.send_modal(PanelMessageModal(self))
 
     @discord.ui.button(label="Letzte Kategorie entfernen", style=discord.ButtonStyle.secondary,
-                       emoji="➖")
+                       emoji="➖", row=3)
     async def remove_category(self, interaction: discord.Interaction, button: discord.ui.Button):
         if self.categories:
             self.categories.pop()
@@ -379,6 +404,11 @@ class TicketSetupView(discord.ui.View):
     @discord.ui.button(label="Speichern und Veröffentlichen", style=discord.ButtonStyle.success,
                        emoji="💾", row=1)
     async def publish(self, interaction: discord.Interaction, button: discord.ui.Button):
+        if not self.channel_id or not self.parent_id or not self.support_role_id:
+            return await interaction.response.send_message(
+                "Wähle oben zuerst den Panel-Kanal, die Standard-Ticket-Kategorie und die Support-Rolle aus.",
+                ephemeral=True,
+            )
         if not self.categories:
             return await interaction.response.send_message(
                 "Füge zuerst mindestens eine Kategorie hinzu.", ephemeral=True
@@ -424,20 +454,9 @@ class Tickets(commands.Cog):
 
     @app_commands.command(name="ticket_setup",
                           description="Richtet das Ticket-System mit bis zu 20 Kategorien ein.")
-    @app_commands.describe(
-        ticket_kategorie="Standard-Discord-Kategorie für Ticket-Kanäle",
-        support_rolle="Standard-Support-Rolle",
-        panel_kanal="Kanal, in dem das Ticket-Panel veröffentlicht wird",
-    )
     @app_commands.checks.has_permissions(administrator=True)
-    async def ticket_setup(self, interaction: discord.Interaction,
-                           ticket_kategorie: discord.CategoryChannel,
-                           support_rolle: discord.Role,
-                           panel_kanal: discord.TextChannel):
-        editor = TicketSetupView(
-            self.bot, interaction.guild_id, ticket_kategorie.id,
-            support_rolle.id, panel_kanal.id,
-        )
+    async def ticket_setup(self, interaction: discord.Interaction):
+        editor = TicketSetupView(self.bot, interaction.guild_id)
         await interaction.response.send_message(
             embed=editor.build_embed(), view=editor, ephemeral=True,
         )
