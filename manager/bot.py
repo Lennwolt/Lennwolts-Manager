@@ -17,14 +17,24 @@ class LennwoltsManager(commands.Bot):
 
     async def setup_hook(self) -> None:
         await database.initialize()
+
+        # Alte globale Slash-Commands zuerst bei Discord entfernen.
+        self.tree.clear_commands(guild=None)
+        await self.tree.sync()
+
+        # Danach die aktuellen Commands laden und neu veröffentlichen.
         await self.load_extension("manager.cogs.core")
         await self.load_extension("manager.cogs.moderation")
         await self.load_extension("manager.cogs.tickets")
-        # Globale Commands registrieren; Guild-Sync folgt, sobald Discord-Guilds geladen sind.
         await self.tree.sync()
 
     async def sync_guild_commands(self, guild: discord.Guild) -> None:
-        """Spiegelt globale Slash-Commands in einen Server (sofortige Aktualisierung)."""
+        """Löscht alte Server-Commands und veröffentlicht anschließend die aktuellen."""
+        # Zuerst die bei Discord gespeicherten Guild-Commands wirklich entfernen.
+        self.tree.clear_commands(guild=guild)
+        await self.tree.sync(guild=guild)
+
+        # Erst danach die aktuellen globalen Commands für diesen Server kopieren.
         self.tree.copy_global_to(guild=guild)
         await self.tree.sync(guild=guild)
         print(f"Slash-Commands für {guild.name} aktualisiert.")
