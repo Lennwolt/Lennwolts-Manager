@@ -8,7 +8,7 @@ Modular Discord management bot foundation using Python, discord.py 2.x and SQLit
 - Welcome and leave messages
 - Configurable welcome channel and auto-role
 - Persistent verification panel
-- Persistent private ticket creation and close controls
+- Persistent private ticket creation and close controls\n- Interactive `/ticket_setup` with up to 20 custom categories, emojis, descriptions and per-category welcome messages\n- Customizable ticket-panel message and green publish button
 - Warning storage and lookup
 - Timeout and ban commands
 - Basic audit records for bot moderation actions
